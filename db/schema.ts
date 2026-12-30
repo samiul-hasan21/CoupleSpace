@@ -1,14 +1,19 @@
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 export const space = sqliteTable("space", {
   id: integer("id").primaryKey(),
-  owner: text("owner").notNull(),
-  partner: text("partner"),
+  owner: text("owner").notNull().unique(),
+  sender: text("sender"),
+  invite: text("invite").unique(),
+  expires: integer("expires"),
+  issued: integer("issued"),
+  partner: text("partner").unique(),
   email: text("email"),
   first: text("first"),
   second: text("second"),
   since: text("since"),
 });
 export const entries = sqliteTable("entries", {
+  room: integer("room").notNull().default(1),
   id: text("id").primaryKey(),
   author: integer("author").notNull(),
   kind: text("kind").notNull(),
@@ -21,6 +26,7 @@ export const entries = sqliteTable("entries", {
 });
 
 export const drawings = sqliteTable("drawings", {
+  room: integer("room").notNull().default(1),
   seq: integer("seq").primaryKey({ autoIncrement: true }),
   uid: text("uid").unique().notNull(),
   author: integer("author").notNull(),
@@ -46,7 +52,15 @@ export const pet = sqliteTable("pet", {
   player: integer("player"),
 });
 export const treats = sqliteTable("treats", {
+  room: integer("room").notNull().default(1),
   id: text("id").primaryKey(),
   who: integer("who").notNull(),
   day: text("day").notNull(),
+});
+
+export const loginSessions = sqliteTable("login_sessions", {
+  key: text("key").primaryKey(),
+  uid: text("uid").notNull(),
+  email: text("email").notNull(),
+  expires: integer("expires").notNull(),
 });

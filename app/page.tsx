@@ -1,7 +1,10 @@
 "use client";
+import { apiUrl, pinRoom } from "./shared";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import {
   House,
+  Clapperboard,
+  Mails,
   Images,
   Route,
   Mail,
@@ -54,6 +57,18 @@ import {
   promptFor,
 } from "./common";
 import { Canvas, Touch } from "./live";
+import {
+  Welcome,
+  Postcards,
+  Postcard,
+  Moments,
+  Memories,
+  squeeze,
+  Kind,
+} from "./moments";
+import { Watch } from "./watch";
+import { api } from "./shared";
+import { Partner, PartnerBar, AccountLabel } from "./partner";
 import { Pet } from "./pet";
 import { dhaka, initialPet, musicSite } from "./shared";
 const extra: Record<string, [string, typeof House, string, string]> = {
@@ -62,6 +77,8 @@ const extra: Record<string, [string, typeof House, string, string]> = {
   schedule: ["Messages", AlarmClock, "Schedule message", "Messages"],
   pet: ["Our pet", PawPrint, "", "Our pet"],
   touch: ["Love Touch", HandHeart, "", "Love Touch"],
+  postcards: ["Postcards", Mails, "", "Postcards"],
+  watch: ["Watch Together", Clapperboard, "", "Watch"],
 };
 const pages: Record<string, [string, typeof House, string]> = {
   home: ["Home", House, ""],
@@ -73,23 +90,15 @@ const pages: Record<string, [string, typeof House, string]> = {
   reminder: ["Reminders", CalendarHeart, "Add reminder"],
   question: ["Daily questions", MessageCircleHeart, "Answer today"],
 };
-const samples = [
-  "Sunset by the sea",
-  "Coffee dates",
-  "Into the hills",
-  "Just because",
-];
-const img = (e: Entry) =>
-  e.id.startsWith("sample")
-    ? "/photo" + e.id.slice(-1) + ".webp"
-    : "/api?photo=" + e.id;
+const img = (e: Entry) => apiUrl("photo=" + e.id);
 const defaults: State = {
   me: 0,
   first: "",
   second: "",
   since: "",
   items: [],
-  email: "",
+  accountEmail: "",
+  inbox: [],
   paired: false,
   day: now(),
 };
@@ -134,6 +143,7 @@ function Dialog({
 }
 export default function App() {
   const [data, set] = useState<State>(defaults),
+    [postKind, compose] = useState<Kind>("morning"),
     [page, show] = useState("home"),
     [modal, pop] = useState(""),
     [menu, open] = useState(false),
@@ -149,23 +159,12 @@ export default function App() {
   const version = useRef(0),
     ttl = useRef<any>(null);
   const { day, me, items, since } = data;
-  const names = [data.first || "Sami", data.second || "Monira"];
-  const start = since || "2024-02-14",
+  const names = [data.first, data.second];
+  const start = since,
     prompt = promptFor(day);
   const entries = (kind: string) => items.filter((i) => i.kind === kind);
   const photos = entries("photo");
   const albums = Array.from(new Set(photos.map((i) => i.title)));
-  const samplesList = samples.map((title, i) => ({
-    id: "sample" + i,
-    kind: "photo",
-    title,
-    body: "",
-    day: "",
-    author: 0,
-    created: 0,
-    done: 0,
-    size: 0,
-  }));
   const own = (kind: string, who = me) =>
     entries(kind).find((i) => i.day === day && i.author === who);
   const mood = own("mood"),
@@ -210,6 +209,9 @@ export default function App() {
     .filter((e) => !received(e) && e.day <= minute)
     .sort((a, b) => b.day.localeCompare(a.day));
   const songs = entries("song");
+  const newCards = entries("postcard").filter(
+    (e) => !e.done && e.author !== me,
+  );
   const lastMail = useRef<string[] | null>(null);
   const notice = (msg: string) => {
     clearTimeout(ttl.current);
@@ -218,9 +220,13 @@ export default function App() {
   };
   useEffect(() => {
     if (!loaded) return;
-    const ids = unread.map((i) => i.id);
+    const ids = unread.concat(newCards).map((i) => i.id);
     if (lastMail.current && ids.some((id) => !lastMail.current!.includes(id)))
-      notice("A scheduled message arrived");
+      notice(
+        newCards.length
+          ? "A new postcard arrived"
+          : "A scheduled message arrived",
+      );
     lastMail.current = ids;
   }, [items, loaded]);
   useEffect(() => {
@@ -240,7 +246,7 @@ export default function App() {
   async function load() {
     const ticket = ++version.current;
     try {
-      const r = await fetch("/api", { cache: "no-store" });
+      const r = await fetch(apiUrl(), { cache: "no-store" });
       if (ticket !== version.current) return;
       if (!r.ok) {
         if (r.status === 401 || r.status === 403) {
@@ -254,6 +260,7 @@ export default function App() {
       }
       const state = (await r.json()) as State;
       if (ticket === version.current) {
+        pinRoom(state.room);
         set(state);
         ready(true);
         problem("");
@@ -269,20 +276,13 @@ export default function App() {
     const tick = () => {
       if (!document.hidden) load();
     };
-    let timer = setInterval(tick, 25000);
+    let timer = setInterval(tick, 6500);
     window.addEventListener("focus", tick);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", tick);
     };
   }, []);
-  useEffect(() => {
-    if (!["song", "pet", "schedule"].includes(page)) return;
-    const id = setInterval(() => {
-      if (!document.hidden && !busy) load();
-    }, 6000);
-    return () => clearInterval(id);
-  }, [page, busy]);
   function go(k: string) {
     if (extra[k]) load();
     show(k);
@@ -301,7 +301,7 @@ export default function App() {
     if (!busy) pop("");
   }
   async function send(form: FormData) {
-    const result = await fetch("/api", {
+    const result = await fetch(apiUrl(), {
       method: "POST",
       headers: { "x-couplespace": "1" },
       body: form,
@@ -375,7 +375,7 @@ export default function App() {
   }
   const add = (k: string) => dialog(k);
   const remove = (e: Entry) =>
-    e.author === me && e.id !== "anniversary" && !e.id.startsWith("sample") ? (
+    e.author === me && e.id !== "anniversary" ? (
       <button
         className="icon delete"
         aria-label={"Delete " + e.title}
@@ -535,13 +535,8 @@ export default function App() {
           View all <ChevronRight />
         </button>
       </div>
-      {photos.length || !since ? (
-        <>
-          {photoGrid(photos.length ? photos.slice(0, 4) : samplesList)}
-          {!photos.length && (
-            <small>Sample photos · Add a photo to start your collection.</small>
-          )}
-        </>
+      {photos.length ? (
+        photoGrid(photos.slice(0, 4))
       ) : (
         <button className="upload" onClick={() => add("photo")}>
           <ImagePlus />
@@ -552,20 +547,22 @@ export default function App() {
   );
   const shortcuts = (
     <section className="shortcuts" aria-label="Together">
-      {Object.entries(extra).map(([k, [title, I, , label]]) => (
-        <button
-          key={k}
-          aria-label={title}
-          className={page === k ? "active" : ""}
-          onClick={() => go(k)}
-        >
-          <span>
-            <I />
-            {k === "schedule" && unread.length > 0 && <i />}
-          </span>
-          {label}
-        </button>
-      ))}
+      {Object.entries(extra)
+        .slice(0, 5)
+        .map(([k, [title, I, , label]]) => (
+          <button
+            key={k}
+            aria-label={title}
+            className={page === k ? "active" : ""}
+            onClick={() => go(k)}
+          >
+            <span>
+              <I />
+              {k === "schedule" && unread.length > 0 && <i />}
+            </span>
+            {label}
+          </button>
+        ))}
     </section>
   );
   const stamp = (t: string) =>
@@ -697,22 +694,39 @@ export default function App() {
       )}
     </section>
   );
+  if (!loaded || !data.first || !data.second)
+    return (
+      <Welcome loaded={loaded} data={data} failure={failure} load={load} />
+    );
+  function openPostcard(e: Entry) {
+    if (e.title === "hug") squeeze();
+    dialog("postcard", e);
+    if (e.author !== me && !e.done)
+      api({ action: "openCard", id: e.id })
+        .then(load)
+        .catch(() => notice("Couldn’t mark as read"));
+  }
+  const mediaProps = { names, data, load, remove, notice };
   const home = (
     <>
       <section className="hero">
         <div className="heroText">
           <div className="together">
             <Heart fill="currentColor" />
-            {days(start, day).toLocaleString("en-US")} days together
+            {since
+              ? days(start, day).toLocaleString("en-US") + " days together"
+              : "Our private space"}
           </div>
           <h1 className={names.join("").length > 16 ? "long" : ""}>
             {names[0]} <span>&amp;</span> {names[1]}
             <Doodle />
           </h1>
-          <div className="since">
-            <CalendarDays />
-            Since {fmt(start)}
-          </div>
+          {since && (
+            <div className="since">
+              <CalendarDays />
+              Since {fmt(start)}
+            </div>
+          )}
         </div>
         <button
           className="edit"
@@ -720,10 +734,30 @@ export default function App() {
           aria-label="Personalize space"
         >
           <Pencil />
-          {!since && "Set up"}
+          {!since && "Add date"}
         </button>
       </section>
+      <PartnerBar data={data} open={() => dialog("partner")} />
       {shortcuts}
+      {newCards.length > 0 && (
+        <button
+          className="soft newPost"
+          onClick={() => openPostcard(newCards[0])}
+        >
+          <Mails />
+          Open a postcard from {names[1 - me]}
+          <ChevronRight />
+        </button>
+      )}
+      <Memories data={data} view={(e) => dialog("view", e)} />
+      <Moments
+        unread={newCards.length}
+        choose={(k) => {
+          compose(k);
+          go("postcards");
+        }}
+        watch={() => go("watch")}
+      />
       <section className="widgets">
         <article className="panel mood">
           <div className="line">
@@ -818,9 +852,11 @@ export default function App() {
     .sort((a, b) => b.day.localeCompare(a.day));
   const pane = extra[page] ? (
     <>
-      {shortcuts}
-      {!loaded ? (
-        <p>Connecting to your space…</p>
+      {page !== "postcards" && page !== "watch" && shortcuts}
+      {page === "postcards" ? (
+        <Postcards {...mediaProps} initial={postKind} open={openPostcard} />
+      ) : page === "watch" ? (
+        <Watch {...mediaProps} />
       ) : page === "pet" ? (
         <Pet
           pet={data.pet || initialPet}
@@ -1051,10 +1087,7 @@ export default function App() {
       </>
     ) : modal === "settings" ? (
       <>
-        <p>
-          Choose your names and the date your story began.
-          {!since && " The home screen currently shows sample details."}
-        </p>
+        <p>Choose your names and the date your story began.</p>
         <div className="fields">
           <label>
             {me ? "Partner’s name" : "Your name"}
@@ -1085,35 +1118,18 @@ export default function App() {
             min="1900-01-01"
             max={day}
             defaultValue={since || ""}
-            required
           />
         </label>
-        <small>A yearly anniversary reminder will appear automatically.</small>
-        {!me && !data.paired ? (
-          <>
-            <label>
-              Partner’s sign-in email (optional)
-              <input
-                type="email"
-                name="email"
-                placeholder="partner@example.com"
-                defaultValue={data.email || ""}
-              />
-            </label>
-            <small>
-              Save their email here first, then invite the same address as a
-              viewer in the site’s sharing settings. Saving won’t send an
-              invitation. Once linked, your partner can see all shared entries.
-            </small>
-          </>
-        ) : (
-          <>
-            <input type="hidden" name="email" value="" />
-            <small>
-              Two accounts linked. Manage access through site sharing.
-            </small>
-          </>
-        )}
+        <small>Add a date for a yearly anniversary reminder.</small>
+        <button
+          type="button"
+          className="soft full"
+          onClick={() => dialog("partner")}
+        >
+          <Mails />
+          {data.linked ? "Manage linked accounts" : "Partner invitations"}
+        </button>
+        <AccountLabel data={data} />
       </>
     ) : modal === "question" ? (
       <>
@@ -1281,6 +1297,7 @@ export default function App() {
       </>
     );
   const titles: Record<string, string> = {
+    partner: "Partner & account",
     settings: "Space settings",
     plus: "Personalize",
     together: "Together",
@@ -1291,6 +1308,7 @@ export default function App() {
     delete: "Remove this entry?",
     mood: "Mood history",
     bell: "Notifications",
+    postcard: "A little love",
     question: "Daily question",
   };
   const sidebar = (
@@ -1340,6 +1358,8 @@ export default function App() {
     </>
   );
   const alert =
+    data.inbox.length > 0 ||
+    newCards.length > 0 ||
     unread.length > 0 ||
     upcoming.some((e) => days(day, e.when) <= 7) ||
     sealed.some((e) => e.day === day);
@@ -1417,7 +1437,9 @@ export default function App() {
           title={titles[modal] || pages[modal]?.[2]}
           close={close}
         >
-          {modal === "together" ? (
+          {modal === "partner" ? (
+            <Partner data={data} load={load} />
+          ) : modal === "together" ? (
             <div className="options">
               {Object.entries(extra).map(([k, [title, I]]) => (
                 <button key={k} onClick={() => go(k)}>
@@ -1477,13 +1499,13 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <h3>Photo storage</h3>
+              <h3>Shared media storage</h3>
               <progress
-                value={photos.reduce((n, e) => n + e.size, 0)}
+                value={items.reduce((n, e) => n + e.size, 0)}
                 max={262144000}
               />
               <small>
-                {(photos.reduce((n, e) => n + e.size, 0) / 1048576).toFixed(1)}{" "}
+                {(items.reduce((n, e) => n + e.size, 0) / 1048576).toFixed(1)}{" "}
                 of 250 MB used.
               </small>
               <button className="primary full" onClick={() => go("home")}>
@@ -1499,6 +1521,15 @@ export default function App() {
             </>
           ) : modal === "bell" ? (
             <>
+              {data.inbox.length > 0 && (
+                <button
+                  className="row panel wide"
+                  onClick={() => dialog("partner")}
+                >
+                  <Mails />
+                  Partner invitations ({data.inbox.length})
+                </button>
+              )}
               {unread.length > 0 && (
                 <button
                   className="row panel wide"
@@ -1509,12 +1540,26 @@ export default function App() {
                   {unread.length === 1 ? "message" : "messages"}
                 </button>
               )}
-              {!unread.length && !upcoming.length && !sealed.length && (
-                <p>
-                  No upcoming reminders. Add a date or set your anniversary in
-                  Settings.
-                </p>
-              )}
+              {newCards.map((e) => (
+                <button
+                  key={e.id}
+                  className="row panel wide"
+                  onClick={() => openPostcard(e)}
+                >
+                  <Mails />
+                  Postcard from {names[e.author]}
+                </button>
+              ))}
+              {!data.inbox.length &&
+                !newCards.length &&
+                !unread.length &&
+                !upcoming.length &&
+                !sealed.length && (
+                  <p>
+                    No upcoming reminders. Add a date or set your anniversary in
+                    Settings.
+                  </p>
+                )}
               {upcoming.map(reminderRow)}
               {sealed.map((e) => (
                 <button
@@ -1530,6 +1575,36 @@ export default function App() {
                 Manage reminders
               </button>
             </>
+          ) : modal === "postcard" && active ? (
+            <>
+              <Postcard
+                kind={active.title as Kind}
+                to={names[1 - active.author]}
+                from={names[active.author]}
+                note={active.body}
+                audio={
+                  active.title === "voice"
+                    ? apiUrl("media=" + active.id)
+                    : undefined
+                }
+              />
+              <div className="line">
+                <small>{fmt(active.day)}</small>
+                {active.title === "hug" && (
+                  <button
+                    className="soft"
+                    onClick={() => {
+                      if (!squeeze())
+                        notice("Vibration isn’t available on this device.");
+                    }}
+                  >
+                    <Heart />
+                    Feel it again
+                  </button>
+                )}
+                {remove(active)}
+              </div>
+            </>
           ) : modal === "view" && active ? (
             <>
               {active.kind === "photo" ? (
@@ -1542,21 +1617,10 @@ export default function App() {
               )}
               {active.kind === "photo" && <p>{active.body}</p>}
               <div className="line">
-                {active.id.startsWith("sample") ? (
-                  <>
-                    <small>Sample photo</small>
-                    <button className="primary" onClick={() => add("photo")}>
-                      Add photos
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <small>
-                      {names[active.author]} · {fmt(active.day)}
-                    </small>
-                    {remove(active)}
-                  </>
-                )}
+                <small>
+                  {names[active.author]} · {fmt(active.day)}
+                </small>
+                {remove(active)}
               </div>
             </>
           ) : modal === "delete" && active ? (

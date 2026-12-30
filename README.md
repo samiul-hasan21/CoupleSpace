@@ -1,45 +1,46 @@
-# CoupleSpace
+# CoupleSpace v5
 
-This is a local development copy of the private web app, including the expanded pet room. The app source comes from release 3, commit `4b8dd54be049d478f094da86101608ff613ac568`. This package adds a Windows launcher and a local database setup script. It omits the private hosting ID, dependencies, credentials, and live user data.
+A private journal for two with Google sign-in, partner invitations, animated postcards, voice notes, Watch Together, a shared pet and calendar memories.
 
-## Start on Windows
+## Windows quick start
 
-1. Install [Node.js 24](https://nodejs.org/) with npm and extract the entire ZIP to a short path such as `C:\Projects\CoupleSpace`.
-2. Open `Start-CoupleSpace.bat` inside the extracted project. The first run downloads the dependencies, builds the app, and prepares an empty local database. Leave the terminal open.
-3. Once the server is ready, open [the local test sign-in](http://127.0.0.1:5173/signin-with-chatgpt?return_to=/). If a different port appears in the terminal, substitute that port in the link.
-4. Choose **Our pet** to explore the room. Tap the rug, window, tent, trampoline or ball. The expand icon opens a larger view.
+Install Node.js 24 with npm, extract the full project, and open **Start-CoupleSpace.bat**. The first start installs dependencies and prepares the local database. Visit [localhost](http://localhost:5173/).
 
-Press Ctrl+C in the terminal to stop the app. Use the same launcher to start it again.
+**[Read GOOGLE-SETUP.md](GOOGLE-SETUP.md)** for the two local demo accounts, Google client setup, Gmail invitations and production notes.
 
-## Start from a terminal
+## PowerShell
 
-Run these commands in the extracted folder on Windows, Linux or macOS. In PowerShell, use `npm.cmd` in place of `npm` if the shell blocks npm.ps1.
+From the folder containing package.json, run the following commands.
 
-```sh
-npm ci --include=dev --include=optional
+```powershell
+npm.cmd ci --include=dev --include=optional
 node scripts/prepare-local.mjs
-npm run dev -- --hostname 127.0.0.1
+npm.cmd run dev -- --hostname localhost
 ```
 
-Open [the local test sign-in](http://127.0.0.1:5173/signin-with-chatgpt?return_to=/). The first two commands are only needed for setup. If the dependency installation was interrupted, rerun the commands in order. After changing storage bindings run `npm run build` before preparing the database again.
+Press Ctrl+C to stop. Local data lives in `.wrangler/state`. Back up that folder privately before upgrading an existing installation. Keep private data, secrets, dependencies and generated build folders out of source control.
 
-## Testing and privacy
+## Tests
 
-The local preview simulates a single signed-in user on this computer. Try **Love Touch → One screen** and **Messages → Only me**. The hosted app handles two-account pairing. The local test sign-in does not open your hosted data. Local photos and entries stay under `.wrangler/state`. Keep that folder private and back it up separately if you need your test data.
+```powershell
+node tests/google.mjs
+node tests/pairing.mjs
+npm.cmd run build
+```
 
-The app uses React, TypeScript, Vinext, Cloudflare Workers, a D1 database and R2 object storage. The dev tools emulate these services locally. Production deployment needs a trusted authentication layer and provisioned bindings. Keep the development server on loopback. The ZIP contains the web project and does not include an Android installer.
+These use a temporary key pair, in-memory SQLite and local fixtures. Live Google sign-in requires your Web client ID. Demo accounts are local only.
 
 ## Project map
 
-| Files | Purpose |
+| File | Role |
 | --- | --- |
-| app/page.tsx, app/layout.tsx | Screens, navigation, and forms |
-| app/pet.tsx, app/pet-room.tsx, app/roam.ts | Pet controls, scenery, paths and animations |
-| app/live.tsx, app/shared.ts | Canvas, Love Touch, and shared helpers |
-| app/api/route.ts, app/chatgpt-auth.ts | API, account checks, storage and timed delivery |
-| app/globals.css, app/together.css | Layout, themes and animations |
-| public/ | Illustrations, sample images, icons, fonts and font licenses |
-| db/, drizzle/ | Schema and database migrations |
-| worker/, scripts/, vite.config.ts | Runtime and development tools |
+| google.config.ts | Public Web client ID |
+| app/provider.tsx | Google sign-in and local test accounts |
+| app/auth/route.ts and app/identity.ts | Token checks, session cookies and sign-out |
+| app/partner.tsx | Invite, review, cancel, decline, accept, and switch spaces |
+| app/api/route.ts | Access checks, invitations and per-space storage |
+| db/schema.ts and drizzle/ | Database schema and migration history |
+| app/page.tsx, app/moments.tsx and app/watch.tsx | Journal, greeting cards, recordings and synchronized video |
+| app/live.tsx, app/pet.tsx and app/pet-room.tsx | Canvas, Love Touch and pet interactions |
 
-The local bootstrap covers the two included migrations. For future schema changes, generate and apply additional migrations separately.
+This is a standalone project with separate storage from the ChatGPT-hosted app. It contains no account data or production keys.

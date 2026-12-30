@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl } from "./shared";
 import { useEffect, useState, useRef, PointerEvent as PE } from "react";
 import {
   Check,
@@ -74,7 +75,7 @@ export function Canvas({ me }: { me: number }) {
     const key = ticket.current;
     loading.current = true;
     try {
-      const r = await fetch("/api?canvas=" + cursor.current, {
+      const r = await fetch(apiUrl("canvas=" + cursor.current), {
         cache: "no-store",
       });
       if (!r.ok) throw Error();
@@ -398,10 +399,12 @@ export function Touch({
         try {
           const result = t
             ? await api({ action: "touch", token: t, phase: "pulse" })
-            : await fetch("/api?touch=1", { cache: "no-store" }).then((r) => {
-                if (!r.ok) throw Error();
-                return r.json();
-              });
+            : await fetch(apiUrl("touch=1"), { cache: "no-store" }).then(
+                (r) => {
+                  if (!r.ok) throw Error();
+                  return r.json();
+                },
+              );
           if (alive && version === refresh.current) {
             other(result.other);
             problem(false);

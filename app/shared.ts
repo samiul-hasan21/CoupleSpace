@@ -67,10 +67,25 @@ export type Stroke = {
   seq: number;
   ink: { color: string; width: number; points: number[][] };
 };
+// Keep each tab bound to its selected space, including media and background sync.
+let pinned: number | undefined;
+export function pinRoom(room?: number) {
+  pinned = room;
+}
+export function apiUrl(query = "") {
+  const params = new URLSearchParams(query);
+  const selected =
+    pinned ??
+    (typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("room")
+      : null);
+  if (selected) params.set("room", String(selected));
+  return "/api" + (params.size ? "?" + params.toString() : "");
+}
 export async function api(args: Record<string, string>, keepalive = false) {
   const body = new FormData();
   for (const [k, v] of Object.entries(args)) body.set(k, v);
-  const r = await fetch("/api", {
+  const r = await fetch(apiUrl(), {
     method: "POST",
     headers: { "x-couplespace": "1" },
     body,

@@ -7,7 +7,7 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-if not exist "node_modules\vinext\dist\cli.js" (
+if not exist "node_modules\jose\package.json" (
  call npm.cmd ci --include=dev --include=optional
  if errorlevel 1 goto failed
 )
@@ -15,9 +15,9 @@ node scripts\prepare-local.mjs
 if errorlevel 1 goto failed
 echo.
 echo When the server is ready, open this address in your browser
-echo http://127.0.0.1:5173/signin-with-chatgpt?return_to=/
+echo http://localhost:5173/
 echo Leave this window open while using CoupleSpace.
-call npm.cmd run dev -- --hostname 127.0.0.1
+call npm.cmd run dev -- --hostname localhost
 if errorlevel 1 goto failed
 exit /b 0
 :failed
