@@ -1,0 +1,598 @@
+.welcome {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background:
+    radial-gradient(ellipse at 10% 0%, #ffe3dd, transparent 65%),
+    radial-gradient(ellipse at 94% 98%, #f1e4fa, transparent 70%), #fffaf7;
+}
+.intro {
+  width: min(100%, 570px);
+  overflow: hidden;
+  border-radius: 30px;
+  background: white;
+  border: 1px solid white;
+  box-shadow: 0 20px 80px #83395317;
+}
+.introArt {
+  background: url("/sunset.webp") 70% center/cover;
+  aspect-ratio: 3.1;
+  min-height: 134px;
+  padding: 21px 6%;
+}
+.introArt div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 1.3rem var(--serif);
+  letter-spacing: -0.05em;
+}
+.introArt img {
+  width: 30px;
+}
+.introCopy {
+  padding: 30px 7% 36px;
+}
+.introCopy h1 {
+  font-size: clamp(1.5rem, 5vw, 2.1rem);
+}
+.introCopy p,
+.screening p,
+.cardList > p {
+  margin-top: 8px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.introCopy .primary {
+  margin-top: 22px;
+  min-height: 48px;
+}
+.introCopy label small {
+  font-weight: 400;
+}
+.introCopy input[type="date"] {
+  min-height: 48px;
+}
+.moments,
+.screening,
+.postGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr);
+  gap: 20px;
+}
+.moments {
+  gap: 18px;
+}
+.loveMenu {
+  padding: 18px 23px;
+}
+.loveMenu .link {
+  font-size: 0.9rem;
+  gap: 3px;
+}
+.loveMenu h2 {
+  font-size: 1.3rem;
+}
+.loveOptions,
+.cardKinds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 16px;
+}
+.loveOptions button,
+.cardKinds button {
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+}
+.loveOptions span,
+.seal {
+  display: grid;
+  place-items: center;
+  width: 41px;
+  height: 41px;
+  border-radius: 15px;
+  transition: transform 0.2s;
+}
+.loveOptions button:hover span {
+  transform: translateY(-3px) rotate(-7deg);
+}
+.loveOptions button:first-child span,
+.seal.morning {
+  background: #fff0cf;
+  color: #bb6a21;
+}
+.loveOptions button:nth-child(2) span,
+.seal.night {
+  background: #e4e9ff;
+  color: #575497;
+}
+.loveOptions button:nth-child(3) span,
+.seal.hug {
+  background: #ffe5e9;
+  color: #d24768;
+}
+.loveOptions button:nth-child(4) span,
+.seal.voice {
+  background: #e8e1f9;
+  color: #7d50b7;
+}
+.movieTicket,
+.emptyMovie {
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 90% -20%, #bb8bba, transparent 72%),
+    linear-gradient(130deg, #403355, #755481);
+  border-radius: 21px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.movieTicket {
+  padding: 27px 9%;
+  text-align: left;
+  justify-content: start;
+  gap: 16px;
+}
+.movieTicket:before,
+.emptyMovie:before {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 9%, #fff9 1px, transparent 1.6px) 0 0/67px
+      79px,
+    radial-gradient(circle at 72% 33%, #fffa 1px, transparent 1.6px) 0 0/107px
+      62px;
+}
+.movieTicket:after {
+  content: "";
+  position: absolute;
+  inset: 10px 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, #ffffff47 0 12px, transparent 12px 20px)
+      top left/100% 5px no-repeat,
+    repeating-linear-gradient(90deg, #ffffff47 0 12px, transparent 12px 20px)
+      bottom left/100% 5px no-repeat;
+}
+.movieTicket strong {
+  font: 600 clamp(1.15rem, 1.6vw, 1.45rem) var(--serif);
+  letter-spacing: -0.04em;
+}
+.movieTicket small {
+  display: block;
+  color: #f6eaff;
+  margin-top: 5px;
+}
+.movieTicket svg:first-child {
+  width: 38px;
+  height: 38px;
+  transform: rotate(-9deg);
+  color: #ffdcad;
+}
+.movieTicket svg:last-child {
+  margin-left: auto;
+}
+.rewind,
+.newPost {
+  margin-bottom: 20px;
+  width: 100%;
+}
+.rewind > div {
+  display: flex;
+  gap: 12px;
+  overflow: auto;
+  margin-top: 14px;
+}
+.rewind button {
+  flex: 1 0 min(100%, 285px);
+  justify-content: flex-start;
+  text-align: left;
+  background: var(--paper);
+  padding: 9px;
+  border-radius: 16px;
+}
+.rewind button > svg:first-child {
+  width: 36px;
+  margin: 0 10px;
+  color: var(--deep);
+}
+.rewind button > svg:last-child {
+  margin-left: auto;
+}
+.rewind img {
+  height: 78px;
+  width: 78px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.rewind b,
+.rewind em {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.rewind em {
+  font-size: 0.9rem;
+  font-style: normal;
+  color: var(--muted);
+}
+.postGrid,
+.screening {
+  align-items: start;
+}
+.cardKinds {
+  margin: 0 0 18px;
+}
+.cardKinds button {
+  padding: 10px 2px;
+  border-radius: 13px;
+}
+.cardKinds button[aria-pressed="true"],
+.cardKinds button:hover {
+  background: var(--soft);
+  color: var(--deep);
+}
+.loveScene {
+  border-radius: 17px;
+  padding: 12px 15px 22px;
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.loveScene.morning {
+  background: linear-gradient(#ffdc9f, #fff5dc);
+  color: #804732;
+}
+.loveScene.night {
+  background:
+    radial-gradient(ellipse at 78% 0, #796096, transparent 60%),
+    linear-gradient(#272a54, #454370);
+  color: #fff;
+}
+.loveScene.hug {
+  background: linear-gradient(#ffe4e3, #fff0ec);
+  color: #843c4c;
+}
+.loveScene.voice {
+  background: linear-gradient(#e7e1ff, #f7efff);
+  color: #593878;
+}
+.loveScene p {
+  white-space: pre-wrap;
+  color: inherit;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.loveScene strong {
+  display: block;
+  font:
+    600 1.55rem Caveat,
+    cursive;
+  margin-top: 8px;
+}
+.loveScene h2 {
+  animation: inkIn 0.9s ease-out;
+}
+.loveArt {
+  width: 225px;
+  height: 127px;
+  max-width: 100%;
+  overflow: visible;
+}
+.bunLeft {
+  animation: hopIn 4s ease-in-out infinite;
+}
+.bunRight {
+  animation: hopIn 4s ease-in-out infinite;
+  --away: 42px;
+}
+.floatHeart,
+.littleCloud,
+.shine,
+.soundBar {
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.floatHeart {
+  animation: floating 2s ease-out infinite;
+}
+.littleCloud {
+  animation: drift 6s ease-in-out infinite alternate;
+}
+.shine {
+  animation: sunup 3s ease-in-out infinite alternate;
+}
+.soundBar {
+  animation: singing 0.83s ease-in-out infinite alternate;
+}
+@keyframes inkIn {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes hopIn {
+  0%,
+  100% {
+    transform: translateX(var(--away, -42px));
+  }
+  15%,
+  85% {
+    transform: translate(calc(var(--away, -42px) * 0.5), -9px);
+  }
+  28%,
+  72% {
+    transform: translate(0, 0);
+  }
+  40%,
+  60% {
+    transform: translate(0, 2px);
+  }
+}
+@keyframes floating {
+  0% {
+    opacity: 0;
+    transform: translateY(9px) scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-15px);
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(-12px);
+  }
+  to {
+    transform: translateX(12px);
+  }
+}
+@keyframes sunup {
+  from {
+    transform: translateY(11px) scale(0.88);
+  }
+  to {
+    transform: translateY(-2px);
+  }
+}
+@keyframes singing {
+  from {
+    transform: scaleY(0.14);
+  }
+  to {
+    transform: scaleY(1.23);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loveScene * {
+    animation: none !important;
+  }
+}
+.tryHug {
+  margin-top: 12px;
+}
+.recorder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.recorder audio,
+.loveScene audio {
+  width: 100%;
+  max-width: 360px;
+}
+.letterLine {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+}
+.letterLine > button:first-child {
+  flex: 1;
+  text-align: left;
+  justify-content: start;
+  min-width: 0;
+}
+.letterLine span:not(.seal) {
+  flex: 1;
+  min-width: 0;
+}
+.letterLine button[aria-pressed="true"] {
+  color: var(--deep);
+}
+.letterLine b {
+  color: var(--deep);
+  font-size: 0.79rem;
+  margin-left: 6px;
+}
+.letterLine small,
+.screening small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.letterLine .seal {
+  flex-shrink: 0;
+}
+.screening .panel,
+.postGrid .panel {
+  min-width: 0;
+}
+.emptyMovie {
+  padding: 65px 16px;
+  text-align: center;
+}
+.emptyMovie svg {
+  width: 45px;
+  height: 45px;
+  color: #ffddae;
+  margin-bottom: 10px;
+}
+.emptyMovie p,
+.player p {
+  color: #f6efff;
+}
+.player {
+  background: #201c28;
+  color: white;
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 15px;
+}
+.cinema {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.cinema video {
+  display: block;
+  width: 100%;
+  max-height: 57vh;
+  min-height: 140px;
+  background: #17131f;
+}
+.cinema p {
+  position: absolute;
+  text-align: center;
+  padding: 12px;
+}
+.startMovie {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #ffffffec;
+  color: #4a345c;
+}
+.startMovie.join {
+  width: auto;
+  border-radius: 16px;
+}
+.player:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 0;
+}
+.player:fullscreen video {
+  max-height: calc(100dvh - 58px);
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+}
+.transport button {
+  width: 34px;
+  height: 38px;
+  flex-shrink: 0;
+}
+.transport small {
+  color: white;
+  font-size: 0.77rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.transport input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: #ff9baf;
+  touch-action: none;
+  flex: 1;
+}
+.player > p {
+  padding: 8px 14px;
+  font-size: 0.85rem;
+}
+@media (max-width: 1030px) {
+  .moments {
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .movieTicket {
+    padding: 27px 16px;
+    gap: 10px;
+  }
+  .movieTicket svg:first-child {
+    width: 30px;
+  }
+  .postGrid,
+  .screening {
+    grid-template-columns: 1fr;
+  }
+  .postGrid,
+  .screening {
+    max-width: 680px;
+    margin: auto;
+  }
+}
+@media (max-width: 710px) {
+  .moments {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .loveMenu {
+    padding: 16px;
+  }
+  .movieTicket {
+    padding: 23px 20px;
+  }
+  .movieTicket strong {
+    font-size: 1.15rem;
+  }
+  .loveMenu h2 {
+    font-size: 1.1rem;
+  }
+  .loveMenu .link {
+    font-size: 0.83rem;
+  }
+  .postGrid .panel,
+  .screening .panel {
+    padding: 14px;
+  }
+  .transport {
+    gap: 3px;
+    padding: 5px;
+  }
+  .transport button {
+    width: 29px;
+  }
+  .transport svg {
+    width: 18px;
+  }
+  .loveOptions button,
+  .cardKinds button {
+    font-size: 0.8rem;
+  }
+  .introCopy {
+    padding: 24px;
+  }
+  .introArt {
+    background-position: 82% center;
+    padding: 15px;
+  }
+  .introArt div {
+    font-size: 1.1rem;
+  }
+  .introCopy .fields {
+    display: block;
+  }
+}
+
+.introCopy label small {
+  display: inline;
+}
+dialog .loveScene {
+  margin: 14px 0;
+}
