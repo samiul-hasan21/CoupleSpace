@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl } from "./shared";
 import { useState, useEffect, useRef, ReactNode } from "react";
 import {
   Heart,
@@ -15,6 +16,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { State, Entry, fmt } from "./common";
+import { AccountLabel, Invitations } from "./partner";
+import { SignIn } from "./provider";
 import { api } from "./shared";
 export function Welcome({
   data,
@@ -42,23 +45,18 @@ export function Welcome({
           <div className="introCopy">
             {failure ? (
               <>
-                <p role="alert">{failure}</p>
                 {failure === "Please sign in to access your space." ? (
-                  <a
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      textDecoration: "none",
-                    }}
-                    className="primary"
-                    href="/signin-with-chatgpt?return_to=/"
-                  >
-                    Sign in with ChatGPT
-                  </a>
+                  <SignIn />
                 ) : (
-                  <button className="primary" onClick={load}>
-                    Try again
-                  </button>
+                  <>
+                    <p role="alert">{failure}</p>
+                    <button className="primary" onClick={load}>
+                      Try again
+                    </button>
+                    <a className="accountExit" href="/">
+                      Open my space
+                    </a>
+                  </>
                 )}
               </>
             ) : (
@@ -86,7 +84,6 @@ export function Welcome({
                   first: data.me ? other : mine,
                   second: data.me ? mine : other,
                   since: String(f.get("since")),
-                  email: data.email || "",
                 });
                 await load();
               } catch (e) {
@@ -98,7 +95,13 @@ export function Welcome({
               }
             }}
           >
-            <h1>Let’s make this yours</h1>
+            <AccountLabel data={data} />
+            <Invitations data={data} load={load} />
+            <h1>
+              {data.inbox.length
+                ? "Or create your own space"
+                : "Let’s make this yours"}
+            </h1>
             <p>What should we call the two of you?</p>
             <div className="fields">
               <label>
@@ -127,8 +130,7 @@ export function Welcome({
               <input name="since" type="date" min="1900-01-01" max={data.day} />
             </label>
             <small>
-              You can change these details and invite your partner later in
-              Settings.
+              Next, invite your partner by Gmail or try the space on your own.
             </small>
             {(error || failure) && (
               <p className="error" role="alert">
@@ -230,7 +232,7 @@ export function Memories({
           return (
             <button key={e.id} onClick={() => view(e)}>
               {e.kind === "photo" ? (
-                <img src={"/api?photo=" + e.id} alt="" />
+                <img src={apiUrl("photo=" + e.id)} alt="" />
               ) : (
                 <Route />
               )}
@@ -417,7 +419,7 @@ export type MediaProps = {
   notice: (msg: string) => void;
 };
 export async function sendMedia(f: FormData) {
-  const res = await fetch("/api", {
+  const res = await fetch(apiUrl(), {
     method: "POST",
     body: f,
     headers: { "x-couplespace": "1" },

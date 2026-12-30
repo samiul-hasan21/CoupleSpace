@@ -1,6 +1,7 @@
 import "./globals.css";
 import "./together.css";
 import "./moments.css";
+import "./partner.css";
 export const metadata = {
   title: "CoupleSpace",
   description: "Your private journal for two.",

@@ -18,7 +18,13 @@ export type State = {
   first: string;
   second: string;
   since: string;
-  email: string;
+  room?: number;
+  otherRoom?: number;
+  linked?: boolean;
+  accountEmail: string;
+  partnerEmail?: string | null;
+  outgoing?: { email: string; code: string; expires: number } | null;
+  inbox: { name: string; email: string; code: string; expires: number }[];
   paired: boolean;
   day: string;
 };

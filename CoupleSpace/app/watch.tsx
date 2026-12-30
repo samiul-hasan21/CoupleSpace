@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl } from "./shared";
 import { useEffect, useRef, useState } from "react";
 import {
   Clapperboard,
@@ -70,7 +71,7 @@ function Player({ clip }: { clip: Entry }) {
         const t = performance.now(),
           seq = serial.current;
         try {
-          const res = await fetch("/api?watch=" + clip.id, {
+          const res = await fetch(apiUrl("watch=" + clip.id), {
             cache: "no-store",
             signal: controller.signal,
           });
@@ -161,7 +162,7 @@ function Player({ clip }: { clip: Entry }) {
           playsInline
           muted={muted}
           preload="auto"
-          src={"/api?media=" + clip.id}
+          src={apiUrl("media=" + clip.id)}
           onLoadedMetadata={(e) => {
             if (Number.isFinite(e.currentTarget.duration))
               length(e.currentTarget.duration);

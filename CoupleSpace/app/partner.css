@@ -1,0 +1,167 @@
+.accountLabel,
+.partnerBar,
+.pairInfo,
+.pairActions,
+.invites h2,
+.partnerPanel a,
+.accountLogin a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.accountLabel {
+  margin: 14px 0 20px;
+  font-size: 0.89rem;
+  padding: 11px 13px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+.introCopy > .accountLabel {
+  margin-top: 0;
+}
+.accountLabel svg,
+.pairInfo svg,
+.invites svg,
+.partnerBar svg {
+  color: var(--deep);
+}
+.accountLabel span,
+.partnerBar div {
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.accountExit {
+  color: var(--deep);
+  font-weight: 650;
+  text-decoration: none;
+  display: inline-block;
+  font-size: 0.87rem;
+}
+.partnerBar {
+  padding: 13px 18px;
+  width: 100%;
+  background: linear-gradient(100deg, var(--soft), white 96%);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  margin: 18px 0;
+  gap: 14px;
+}
+.partnerBar span {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+}
+.partnerBar small,
+.partnerPanel small,
+.incoming small {
+  display: block;
+  line-height: 1.5;
+  font-size: 0.87rem;
+  font-weight: 400;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.partnerBar:hover {
+  border-color: var(--accent);
+}
+.partnerPanel p,
+.invites p,
+.accountLogin p {
+  line-height: 1.55;
+  font-size: 0.96rem;
+  margin: 8px 0 14px;
+  color: var(--muted);
+}
+.partnerPanel a,
+.accountLogin a {
+  justify-content: center;
+  text-decoration: none;
+  min-height: 44px;
+}
+.partnerPanel .accountExit {
+  min-height: 24px;
+}
+.partnerPanel .pairActions,
+.pairActions {
+  flex-wrap: wrap;
+  margin: 15px 0;
+  gap: 14px;
+}
+.pairInfo {
+  align-items: flex-start;
+  margin: 16px 0;
+  gap: 9px;
+}
+.pairInfo svg {
+  width: 17px;
+  margin-top: 3px;
+}
+.accessNote {
+  border-left: 3px solid var(--accent);
+  padding: 5px 12px;
+}
+.partnerPanel h3,
+.pending b {
+  display: block;
+  margin: 12px 0 7px;
+  overflow-wrap: anywhere;
+}
+.invites {
+  margin: 8px 0 20px;
+}
+.invites h2 {
+  font-size: 1.18rem;
+}
+.incoming {
+  background: var(--soft);
+  padding: 16px;
+  margin: 12px 0;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.incoming .pairActions {
+  margin-bottom: 0;
+}
+.incoming .soft {
+  background: white;
+}
+.partnerPanel .full + small {
+  text-align: center;
+  margin-top: 8px;
+}
+.googleButton {
+  display: grid;
+  justify-content: center;
+  min-height: 44px;
+  margin: 18px 0;
+  max-width: 100%;
+}
+.accountLogin .soft {
+  margin: 14px auto;
+}
+@media (max-width: 500px) {
+  .accountLabel {
+    font-size: 0.82rem;
+    padding: 10px;
+    gap: 7px;
+  }
+  .partnerBar {
+    padding: 12px;
+    gap: 10px;
+  }
+  .partnerBar small {
+    font-size: 0.8rem;
+  }
+  .partnerPanel .pairActions a {
+    width: 100%;
+  }
+  .accountLogin h1 {
+    font-size: 1.5rem;
+  }
+}

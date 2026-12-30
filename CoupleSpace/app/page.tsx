@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl, pinRoom } from "./shared";
 import { useState, useEffect, useRef, FormEvent, ReactNode } from "react";
 import {
   House,
@@ -67,6 +68,7 @@ import {
 } from "./moments";
 import { Watch } from "./watch";
 import { api } from "./shared";
+import { Partner, PartnerBar, AccountLabel } from "./partner";
 import { Pet } from "./pet";
 import { dhaka, initialPet, musicSite } from "./shared";
 const extra: Record<string, [string, typeof House, string, string]> = {
@@ -88,14 +90,15 @@ const pages: Record<string, [string, typeof House, string]> = {
   reminder: ["Reminders", CalendarHeart, "Add reminder"],
   question: ["Daily questions", MessageCircleHeart, "Answer today"],
 };
-const img = (e: Entry) => "/api?photo=" + e.id;
+const img = (e: Entry) => apiUrl("photo=" + e.id);
 const defaults: State = {
   me: 0,
   first: "",
   second: "",
   since: "",
   items: [],
-  email: "",
+  accountEmail: "",
+  inbox: [],
   paired: false,
   day: now(),
 };
@@ -243,7 +246,7 @@ export default function App() {
   async function load() {
     const ticket = ++version.current;
     try {
-      const r = await fetch("/api", { cache: "no-store" });
+      const r = await fetch(apiUrl(), { cache: "no-store" });
       if (ticket !== version.current) return;
       if (!r.ok) {
         if (r.status === 401 || r.status === 403) {
@@ -257,6 +260,7 @@ export default function App() {
       }
       const state = (await r.json()) as State;
       if (ticket === version.current) {
+        pinRoom(state.room);
         set(state);
         ready(true);
         problem("");
@@ -297,7 +301,7 @@ export default function App() {
     if (!busy) pop("");
   }
   async function send(form: FormData) {
-    const result = await fetch("/api", {
+    const result = await fetch(apiUrl(), {
       method: "POST",
       headers: { "x-couplespace": "1" },
       body: form,
@@ -733,6 +737,7 @@ export default function App() {
           {!since && "Add date"}
         </button>
       </section>
+      <PartnerBar data={data} open={() => dialog("partner")} />
       {shortcuts}
       {newCards.length > 0 && (
         <button
@@ -1116,31 +1121,15 @@ export default function App() {
           />
         </label>
         <small>Add a date for a yearly anniversary reminder.</small>
-        {!me && !data.paired ? (
-          <>
-            <label>
-              Partner’s sign-in email (optional)
-              <input
-                type="email"
-                name="email"
-                placeholder="partner@example.com"
-                defaultValue={data.email || ""}
-              />
-            </label>
-            <small>
-              Save their email here first, then invite the same address as a
-              viewer in the site’s sharing settings. Saving won’t send an
-              invitation. Once linked, your partner can see all shared entries.
-            </small>
-          </>
-        ) : (
-          <>
-            <input type="hidden" name="email" value="" />
-            <small>
-              Two accounts linked. Manage access through site sharing.
-            </small>
-          </>
-        )}
+        <button
+          type="button"
+          className="soft full"
+          onClick={() => dialog("partner")}
+        >
+          <Mails />
+          {data.linked ? "Manage linked accounts" : "Partner invitations"}
+        </button>
+        <AccountLabel data={data} />
       </>
     ) : modal === "question" ? (
       <>
@@ -1308,6 +1297,7 @@ export default function App() {
       </>
     );
   const titles: Record<string, string> = {
+    partner: "Partner & account",
     settings: "Space settings",
     plus: "Personalize",
     together: "Together",
@@ -1368,6 +1358,7 @@ export default function App() {
     </>
   );
   const alert =
+    data.inbox.length > 0 ||
     newCards.length > 0 ||
     unread.length > 0 ||
     upcoming.some((e) => days(day, e.when) <= 7) ||
@@ -1446,7 +1437,9 @@ export default function App() {
           title={titles[modal] || pages[modal]?.[2]}
           close={close}
         >
-          {modal === "together" ? (
+          {modal === "partner" ? (
+            <Partner data={data} load={load} />
+          ) : modal === "together" ? (
             <div className="options">
               {Object.entries(extra).map(([k, [title, I]]) => (
                 <button key={k} onClick={() => go(k)}>
@@ -1528,6 +1521,15 @@ export default function App() {
             </>
           ) : modal === "bell" ? (
             <>
+              {data.inbox.length > 0 && (
+                <button
+                  className="row panel wide"
+                  onClick={() => dialog("partner")}
+                >
+                  <Mails />
+                  Partner invitations ({data.inbox.length})
+                </button>
+              )}
               {unread.length > 0 && (
                 <button
                   className="row panel wide"
@@ -1548,7 +1550,8 @@ export default function App() {
                   Postcard from {names[e.author]}
                 </button>
               ))}
-              {!newCards.length &&
+              {!data.inbox.length &&
+                !newCards.length &&
                 !unread.length &&
                 !upcoming.length &&
                 !sealed.length && (
@@ -1581,7 +1584,7 @@ export default function App() {
                 note={active.body}
                 audio={
                   active.title === "voice"
-                    ? "/api?media=" + active.id
+                    ? apiUrl("media=" + active.id)
                     : undefined
                 }
               />

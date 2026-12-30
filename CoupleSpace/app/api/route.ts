@@ -1,6 +1,6 @@
 import { dhaka, hats, musicSite } from "../shared";
 import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../chatgpt-auth";
+import { getIdentity } from "../identity";
 import { z } from "zod";
 export const dynamic = "force-dynamic";
 const headers = {
@@ -16,82 +16,198 @@ const sql = (q: string, ...args: any[]) =>
     .prepare(q)
     .bind(...args);
 type Space = {
+  id: number;
   owner: string;
   partner: string | null;
   email: string | null;
-  first: string;
-  second: string;
-  since: string;
+  first: string | null;
+  second: string | null;
+  since: string | null;
+  sender: string | null;
+  invite: string | null;
+  expires: number | null;
+  issued: number | null;
 };
-const getSpace = () => sql("SELECT * FROM space WHERE id=1").first<Space>();
-const today = () => new Date(Date.now() + 21600000).toISOString().slice(0, 10);
-async function session() {
-  const user = await getChatGPTUser();
+const today = () => dhaka().slice(0, 10);
+async function session(req: Request) {
+  const user = await getIdentity(req);
   if (!user) return fail("Please sign in to access your space.", 401);
   const uid = user.userId,
     email = user.email.trim().toLowerCase();
-  let row = await getSpace();
-  if (!row) {
-    await sql("INSERT OR IGNORE INTO space(id,owner) VALUES(1,?)", uid).run();
-    row = (await getSpace())!;
-  }
-  if (uid === row.owner) return { me: 0, row, email };
-  if (!row.partner && row.email === email) {
-    await sql(
-      "UPDATE space SET partner=? WHERE id=1 AND partner IS NULL AND email=?",
+  const rooms = () =>
+    sql(
+      "SELECT * FROM space WHERE owner=? OR partner=? ORDER BY partner IS NULL",
       uid,
-      email,
-    ).run();
-    row = (await getSpace())!;
+      uid,
+    ).all<Space>();
+  let { results } = await rooms();
+  if (!results.length) {
+    await sql("INSERT OR IGNORE INTO space(owner) VALUES(?)", uid).run();
+    results = (await rooms()).results;
   }
-  if (row.partner !== uid)
+  const key = new URL(req.url).searchParams.get("room");
+  const row =
+    key === null ? results[0] : results.find((s) => String(s.id) === key);
+  if (!row)
     return fail(
-      "This space is private. Ask the owner to link your sign-in email.",
+      "This space isn’t linked to this account. Open CoupleSpace again.",
       403,
     );
-  return { me: 1, row, email };
+  const me = Number(row.owner !== uid);
+  const other = results.find((s) => s.id !== row.id && s.first);
+  const linked = results.some((s) => !!s.partner);
+  return { uid, email, row, me, room: row.id, linked, otherRoom: other?.id };
 }
-const reward = (who: number, activity: string) => {
+type Account = Exclude<Awaited<ReturnType<typeof session>>, Response>;
+async function pairing(auth: Account, raw: Record<string, FormDataEntryValue>) {
+  const { uid, email, room, row, linked } = auth;
+  const now = Date.now();
+  if (raw.action === "invite") {
+    const target = z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email()
+      .max(254)
+      .safeParse(raw.email);
+    if (!target.success || target.data === email)
+      return fail("Enter your partner’s Google account email.");
+    if (row.owner !== uid || linked || !row.first || !row.second)
+      return fail("Your space must be set up and unpaired.");
+    const result = await sql(
+      "UPDATE space SET email=?,sender=?,invite=?,expires=?,issued=? WHERE id=? AND owner=? AND partner IS NULL AND (issued IS NULL OR issued<=?) AND NOT EXISTS(SELECT 1 FROM space WHERE partner=?)",
+      target.data,
+      email,
+      crypto.randomUUID(),
+      now + 7 * 86400000,
+      now,
+      room,
+      uid,
+      now - 15000,
+      uid,
+    ).run();
+    if (!result.meta.changes)
+      return fail("Wait 15 seconds before creating another invitation.", 409);
+  } else {
+    const code = z.string().uuid().safeParse(raw.code);
+    if (!code.success) return fail("Choose an invitation.");
+    if (raw.action === "cancelInvite") {
+      await sql(
+        "UPDATE space SET email=NULL,sender=NULL,invite=NULL,expires=NULL WHERE id=? AND owner=? AND invite=? AND partner IS NULL",
+        room,
+        uid,
+        code.data,
+      ).run();
+    } else if (raw.action === "declineInvite") {
+      await sql(
+        "UPDATE space SET email=NULL,sender=NULL,invite=NULL,expires=NULL WHERE email=? AND invite=? AND partner IS NULL",
+        email,
+        code.data,
+      ).run();
+    } else if (raw.action === "acceptInvite") {
+      if (linked) return fail("You’re already paired.", 409);
+      // Re-check both accounts and the exact address in the write, including simultaneous invitations.
+      const joined = await sql(
+        `UPDATE space SET partner=?,invite=NULL,expires=NULL
+       WHERE invite=? AND email=? AND expires>? AND owner<>? AND partner IS NULL
+       AND NOT EXISTS(SELECT 1 FROM space other WHERE other.partner IS NOT NULL
+         AND (other.owner=? OR other.partner=? OR other.partner=space.owner)) RETURNING id`,
+        uid,
+        code.data,
+        email,
+        now,
+        uid,
+        uid,
+        uid,
+      ).first<{ id: number }>();
+      if (!joined)
+        return fail("That invitation is unavailable or expired.", 409);
+      await sql(
+        "UPDATE space SET email=NULL,invite=NULL,sender=NULL,expires=NULL WHERE owner=? AND partner IS NULL",
+        uid,
+      ).run();
+      return json({ ok: true, room: joined.id });
+    } else return fail("Unknown invitation action.");
+  }
+  return json({ ok: true });
+}
+async function account(auth: Account) {
+  const { row, email, linked, room, otherRoom } = auth;
+  const now = Date.now();
+  const inbox = linked
+    ? []
+    : (
+        await sql(
+          `SELECT invite AS code,first AS name,sender AS email,expires FROM space
+   WHERE email=? AND partner IS NULL AND expires>? AND invite IS NOT NULL AND owner<>?
+   AND NOT EXISTS(SELECT 1 FROM space other WHERE other.partner=space.owner)
+   ORDER BY expires DESC LIMIT 20`,
+          email,
+          now,
+          auth.uid,
+        ).all()
+      ).results;
+  const outgoing =
+    !linked && row.invite && row.expires && row.expires > now
+      ? { email: row.email, code: row.invite, expires: row.expires }
+      : null;
+  return {
+    room,
+    otherRoom,
+    linked,
+    accountEmail: email,
+    partnerEmail: row.partner ? (auth.me ? row.sender : row.email) : null,
+    inbox,
+    outgoing,
+  };
+}
+
+const reward = (room: number, who: number, activity: string) => {
   const d = today();
   return sql(
-    "INSERT OR IGNORE INTO treats(id,who,day) VALUES(?,?,?)",
-    [d, who, activity].join(":"),
+    "INSERT OR IGNORE INTO treats(room,id,who,day) VALUES(?,?,?,?)",
+    room,
+    [room, d, who, activity].join(":"),
     who,
     d,
   ).run();
 };
-async function stars() {
+async function stars(room: number) {
   const total = await sql(
-    "SELECT count(*) + 2 * (SELECT count(*) FROM (SELECT day FROM treats GROUP BY day HAVING count(DISTINCT who)=2)) AS n FROM treats",
+    "SELECT count(*) + 2 * (SELECT count(*) FROM (SELECT day FROM treats WHERE room=? GROUP BY day HAVING count(DISTINCT who)=2)) AS n FROM treats WHERE room=?",
+    room,
+    room,
   ).first<{ n: number }>();
   return total?.n || 0;
 }
-async function otherTouch(me: number) {
+async function otherTouch(room: number, me: number) {
   const other = await sql(
     "SELECT updated FROM touches WHERE who=? AND active=1",
-    1 - me,
+    2 * (room - 1) + 1 - me,
   ).first<{ updated: number }>();
   return !!other && other.updated > Date.now() - 2100;
 }
 export async function GET(req: Request) {
-  const auth = await session();
+  const auth = await session(req);
   if (auth instanceof Response) return auth;
-  const { me, row } = auth;
+  const { me, row, room } = auth;
   const params = new URL(req.url).searchParams;
   if (params.has("canvas")) {
     const cursor = Number(params.get("canvas"));
     if (!Number.isSafeInteger(cursor) || cursor < 0)
       return fail("Invalid cursor.");
     const { results } = await sql(
-      "SELECT seq,uid,author,CASE WHEN seq>? THEN ink ELSE NULL END AS ink FROM drawings ORDER BY seq",
+      "SELECT seq,uid,author,CASE WHEN seq>? THEN ink ELSE NULL END AS ink FROM drawings WHERE room=? ORDER BY seq",
       cursor,
+      room,
     ).all();
     return json(results);
   }
-  if (params.has("touch")) return json({ other: await otherTouch(me) });
+  if (params.has("touch")) return json({ other: await otherTouch(room, me) });
   if (params.has("watch")) {
     const clip = await sql(
-      "SELECT body,done,created FROM entries WHERE kind='video' AND id=?",
+      "SELECT body,done,created FROM entries WHERE room=? AND kind='video' AND id=?",
+      room,
       params.get("watch"),
     ).first();
     return clip
@@ -101,7 +217,8 @@ export async function GET(req: Request) {
   if (params.has("media")) {
     const id = params.get("media")!;
     const record = await sql(
-      "SELECT size FROM entries WHERE id=? AND (kind='video' OR (kind='postcard' AND title='voice'))",
+      "SELECT size FROM entries WHERE room=? AND id=? AND (kind='video' OR (kind='postcard' AND title='voice'))",
+      room,
       id,
     ).first<{ size: number }>();
     if (!record) return fail("Recording unavailable.", 404);
@@ -146,7 +263,8 @@ export async function GET(req: Request) {
   if (key) {
     if (
       !(await sql(
-        "SELECT id FROM entries WHERE id=? AND kind='photo'",
+        "SELECT id FROM entries WHERE room=? AND id=? AND kind='photo'",
+        room,
         key,
       ).first())
     )
@@ -161,8 +279,9 @@ export async function GET(req: Request) {
   const minute = dhaka();
   const day = minute.slice(0, 10);
   const { results } = await sql(
-    "SELECT id,kind,author,day,title,CASE WHEN kind='capsule' AND day>? THEN '' ELSE body END AS body,done,size,created FROM entries WHERE kind NOT IN ('message','testmsg') OR author=? OR (kind='message' AND day<=?) ORDER BY created DESC",
+    "SELECT id,kind,author,day,title,CASE WHEN kind='capsule' AND day>? THEN '' ELSE body END AS body,done,size,created FROM entries WHERE room=? AND (kind NOT IN ('message','testmsg') OR author=? OR (kind='message' AND day<=?)) ORDER BY created DESC",
     day,
+    room,
     me,
     minute,
   ).all();
@@ -171,12 +290,12 @@ export async function GET(req: Request) {
     day,
     items: results,
     minute,
-    stars: await stars(),
-    pet: await sql("SELECT * FROM pet WHERE id=1").first(),
+    stars: await stars(room),
+    pet: await sql("SELECT * FROM pet WHERE id=?", room).first(),
     first: row.first,
     second: row.second,
     since: row.since,
-    email: me ? "" : row.email,
+    ...(await account(auth)),
     paired: !!row.partner,
   });
 }
@@ -189,7 +308,6 @@ const profile = z.object({
   first: name,
   second: name,
   since: date.or(z.literal("")),
-  email: z.union([z.string().email().max(254), z.literal("")]),
 });
 const entry = z.object({
   kind: z.enum([
@@ -212,15 +330,22 @@ export async function POST(req: Request) {
     req.headers.get("sec-fetch-site") === "cross-site"
   )
     return fail("Request denied", 403);
-  const auth = await session();
+  const auth = await session(req);
   if (auth instanceof Response) return auth;
-  const { me, email } = auth;
+  const { me, room } = auth;
   const form = await req.formData();
   const raw = Object.fromEntries(form);
   const day = today();
+  if (
+    ["invite", "cancelInvite", "acceptInvite", "declineInvite"].includes(
+      String(raw.action),
+    )
+  )
+    return pairing(auth, raw);
   if (raw.action === "openCard") {
     await sql(
-      "UPDATE entries SET done=1 WHERE id=? AND kind='postcard' AND author<>?",
+      "UPDATE entries SET done=1 WHERE room=? AND id=? AND kind='postcard' AND author<>?",
+      room,
       String(raw.id),
       me,
     ).run();
@@ -245,10 +370,11 @@ export async function POST(req: Request) {
       body: String(position),
     };
     const update = await sql(
-      "UPDATE entries SET created=?,done=?,body=? WHERE id=? AND kind='video'",
+      "UPDATE entries SET created=?,done=?,body=? WHERE room=? AND id=? AND kind='video'",
       clip.created,
       clip.done,
       clip.body,
+      room,
       id,
     ).run();
     if (!update.meta.changes) return fail("This video has been removed.", 404);
@@ -302,7 +428,8 @@ export async function POST(req: Request) {
     }
     try {
       const result = await sql(
-        "INSERT INTO entries(id,kind,day,author,title,body,created,size) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT coalesce(sum(size),0) FROM entries)+?<=262144000",
+        "INSERT INTO entries(room,id,kind,day,author,title,body,created,size) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT coalesce(sum(size),0) FROM entries WHERE room=?)+?<=262144000",
+        room,
         id,
         raw.action,
         day,
@@ -311,6 +438,7 @@ export async function POST(req: Request) {
         video ? "0" : note.data,
         Date.now(),
         size,
+        room,
         size,
       ).run();
       if (!result.meta.changes) {
@@ -321,7 +449,7 @@ export async function POST(req: Request) {
       if (size) await env.BUCKET!.delete(id);
       throw e;
     }
-    await reward(me, String(raw.action));
+    await reward(room, me, String(raw.action));
     return json({ id });
   }
   if (raw.action === "touch") {
@@ -336,7 +464,7 @@ export async function POST(req: Request) {
     if (phase === "start")
       await sql(
         "INSERT INTO touches(who,token,updated,active) VALUES(?,?,?,1) ON CONFLICT(who) DO UPDATE SET token=excluded.token,updated=excluded.updated,active=1",
-        me,
+        2 * (room - 1) + me,
         token,
         Date.now(),
       ).run();
@@ -345,10 +473,10 @@ export async function POST(req: Request) {
         "UPDATE touches SET updated=?,active=? WHERE who=? AND token=? AND active=1",
         Date.now(),
         phase === "end" ? 0 : 1,
-        me,
+        2 * (room - 1) + me,
         token,
       ).run();
-    return json({ other: await otherTouch(me) });
+    return json({ other: await otherTouch(room, me) });
   }
   if (raw.action === "stroke") {
     const uid = z.string().uuid().safeParse(raw.uid);
@@ -370,16 +498,19 @@ export async function POST(req: Request) {
     }
     if (!uid.success) return fail("Invalid drawing ID.");
     const added = await sql(
-      "INSERT OR IGNORE INTO drawings(uid,author,ink) SELECT ?,?,? WHERE (SELECT count(*) FROM drawings WHERE author=?)<450",
+      "INSERT OR IGNORE INTO drawings(room,uid,author,ink) SELECT ?,?,?,? WHERE (SELECT count(*) FROM drawings WHERE room=? AND author=?)<450",
+      room,
       uid.data,
       me,
       JSON.stringify(value),
+      room,
       me,
     ).run();
     if (
       !added.meta.changes &&
       !(await sql(
-        "SELECT seq FROM drawings WHERE author=? AND uid=?",
+        "SELECT seq FROM drawings WHERE room=? AND author=? AND uid=?",
+        room,
         me,
         uid.data,
       ).first())
@@ -387,17 +518,23 @@ export async function POST(req: Request) {
       return fail(
         "Canvas is full. Download your drawing, then clear your strokes.",
       );
-    if (raw.first === "1") await reward(me, "canvas");
+    if (raw.first === "1") await reward(room, me, "canvas");
     return json({ ok: true });
   }
   if (raw.action === "undo" || raw.action === "clear") {
     if (raw.action === "undo")
       await sql(
-        "DELETE FROM drawings WHERE author=? AND uid=?",
+        "DELETE FROM drawings WHERE room=? AND author=? AND uid=?",
+        room,
         me,
         String(raw.uid),
       ).run();
-    else await sql("DELETE FROM drawings WHERE author=?", me).run();
+    else
+      await sql(
+        "DELETE FROM drawings WHERE room=? AND author=?",
+        room,
+        me,
+      ).run();
     return json({ ok: true });
   }
   if (raw.action === "pet") {
@@ -418,7 +555,7 @@ export async function POST(req: Request) {
           time +
           "," +
           actor +
-          ") VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET " +
+          ") VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET " +
           time +
           "=excluded." +
           time +
@@ -426,23 +563,25 @@ export async function POST(req: Request) {
           actor +
           "=excluded." +
           actor,
+        room,
         Date.now(),
         me,
       ).run();
-      await reward(me, field);
+      await reward(room, me, field);
     } else {
       if (!Object.hasOwn(options, field)) return fail("Unknown style.");
       const v = options[field as keyof typeof options].safeParse(raw.value);
       if (!v.success) return fail("Choose a pet style or name.");
-      if (field === "hat" && hats[v.data] > (await stars()))
+      if (field === "hat" && hats[v.data] > (await stars(room)))
         return fail("Earn more stars to wear this.");
       await sql(
         "INSERT INTO pet(id," +
           field +
-          ") VALUES(1,?) ON CONFLICT(id) DO UPDATE SET " +
+          ") VALUES(?,?) ON CONFLICT(id) DO UPDATE SET " +
           field +
           "=excluded." +
           field,
+        room,
         v.data,
       ).run();
     }
@@ -467,7 +606,8 @@ export async function POST(req: Request) {
       );
     const { title, ...body } = v.data;
     await sql(
-      "INSERT INTO entries(id,kind,author,day,title,body,created) VALUES(?,'song',?,?,?,?,?)",
+      "INSERT INTO entries(room,id,kind,author,day,title,body,created) VALUES(?,?,'song',?,?,?,?,?)",
+      room,
       crypto.randomUUID(),
       me,
       day,
@@ -475,7 +615,7 @@ export async function POST(req: Request) {
       JSON.stringify(body),
       Date.now(),
     ).run();
-    await reward(me, "song");
+    await reward(room, me, "song");
     return json({ ok: true });
   }
   if (raw.action === "schedule") {
@@ -494,7 +634,8 @@ export async function POST(req: Request) {
       return fail("Choose a future time in Dhaka and write a message.");
     const { when, body, target } = v.data;
     await sql(
-      "INSERT INTO entries(id,kind,author,day,title,body,created) VALUES(?,?,?,?,?,?,?)",
+      "INSERT INTO entries(room,id,kind,author,day,title,body,created) VALUES(?,?,?,?,?,?,?,?)",
+      room,
       crypto.randomUUID(),
       target === "self" ? "testmsg" : "message",
       me,
@@ -507,7 +648,8 @@ export async function POST(req: Request) {
   }
   if (raw.action === "read") {
     await sql(
-      "UPDATE entries SET done=1 WHERE day<=? AND ((kind='message' AND author<>?) OR (kind='testmsg' AND author=?))",
+      "UPDATE entries SET done=1 WHERE room=? AND day<=? AND ((kind='message' AND author<>?) OR (kind='testmsg' AND author=?))",
+      room,
       dhaka(),
       me,
       me,
@@ -517,41 +659,40 @@ export async function POST(req: Request) {
   if (raw.action === "profile") {
     const p = profile.safeParse(raw);
     if (!p.success || p.data.since > day)
-      return fail("Check the names, date and email.");
+      return fail("Check the names and date.");
     const { first, second, since } = p.data;
-    const partner = p.data.email.toLowerCase();
-    if (!me && partner === email) return fail("Use your partner’s email.");
-    if (me)
-      await sql(
-        "UPDATE space SET first=?,second=?,since=? WHERE id=1",
-        first,
-        second,
-        since,
-      ).run();
-    else
-      await sql(
-        "UPDATE space SET first=?,second=?,since=?,email=CASE WHEN partner IS NULL THEN ? ELSE email END WHERE id=1",
-        first,
-        second,
-        since,
-        partner || null,
-      ).run();
+    await sql(
+      "UPDATE space SET first=?,second=?,since=? WHERE id=?",
+      first,
+      second,
+      since,
+      room,
+    ).run();
     return json({ ok: true });
   }
   if (raw.action === "delete" || raw.action === "toggle") {
     const item = await sql(
-      "SELECT kind,author FROM entries WHERE id=?",
+      "SELECT kind,author FROM entries WHERE room=? AND id=?",
+      room,
       String(raw.id),
     ).first<{ kind: string; author: number }>();
     if (!item) return fail("Entry no longer available.", 404);
     if (raw.action === "toggle") {
       if (item.kind !== "plan") return fail("Choose a plan.");
-      await sql("UPDATE entries SET done=1-done WHERE id=?", raw.id).run();
-      await reward(me, "check");
+      await sql(
+        "UPDATE entries SET done=1-done WHERE room=? AND id=?",
+        room,
+        raw.id,
+      ).run();
+      await reward(room, me, "check");
     } else {
       if (item.author !== me)
         return fail("Only the author can remove this.", 403);
-      await sql("DELETE FROM entries WHERE id=?", raw.id).run();
+      await sql(
+        "DELETE FROM entries WHERE room=? AND id=?",
+        room,
+        raw.id,
+      ).run();
       if (["photo", "postcard", "video"].includes(item.kind))
         await env.BUCKET!.delete(String(raw.id));
     }
@@ -575,7 +716,9 @@ export async function POST(req: Request) {
     !["Happy", "Loved", "Calm", "Tired", "Sad"].includes(title)
   )
     return fail("Choose a mood.");
-  const id = daily ? [kind, me, d].join("-") : crypto.randomUUID();
+  const id = daily
+    ? (room === 1 ? "" : room + "-") + [kind, me, d].join("-")
+    : crypto.randomUUID();
   let size = 0;
   if (kind === "photo") {
     const file = raw.file;
@@ -593,7 +736,8 @@ export async function POST(req: Request) {
   }
   try {
     const saved = await sql(
-      "INSERT INTO entries(id,kind,day,author,title,body,created,size) SELECT ?,?,?,?,?,?,?,? WHERE ?=0 OR (SELECT coalesce(sum(size),0) FROM entries)+?<=262144000 ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,created=excluded.created",
+      "INSERT INTO entries(room,id,kind,day,author,title,body,created,size) SELECT ?,?,?,?,?,?,?,?,? WHERE ?=0 OR (SELECT coalesce(sum(size),0) FROM entries WHERE room=?)+?<=262144000 ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,created=excluded.created WHERE entries.room=excluded.room",
+      room,
       id,
       kind,
       d,
@@ -603,6 +747,7 @@ export async function POST(req: Request) {
       Date.now(),
       size,
       size,
+      room,
       size,
     ).run();
     if (!saved.meta.changes && size) {
@@ -613,6 +758,6 @@ export async function POST(req: Request) {
     if (size) await env.BUCKET!.delete(id);
     throw error;
   }
-  await reward(me, kind);
+  await reward(room, me, kind);
   return json({ ok: true });
 }
